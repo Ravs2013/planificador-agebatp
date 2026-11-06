@@ -1,4 +1,4 @@
-const PLANIFICADOR_URL = 'https://ravsbot-planificador.xv74e4.easypanel.host';
+const PLANIFICADOR_URL = 'https://agebatp-planificador.04uf76.easypanel.host';
 
 export default function QRCode({ size = 220 }) {
     return (

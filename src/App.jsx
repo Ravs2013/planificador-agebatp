@@ -374,7 +374,7 @@ export default function App() {
                         <div style={{ background: '#F8FAFC', padding: 20, borderRadius: 8, display: 'inline-block', border: '1px solid #D6DCE8' }}><QRCode size={220} /></div>
                         <div style={{ marginTop: 16 }}>
                             <div style={{ fontSize: 12, color: '#64748B', marginBottom: 8 }}>Escanee el codigo o acceda directamente:</div>
-                            <a href="https://ravsbot-planificador.xv74e4.easypanel.host" target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, fontWeight: 600, color: '#1E4D7B', textDecoration: 'none', padding: '6px 14px', borderRadius: 6, border: '1px solid #DBEAFE', background: '#EFF6FF', display: 'inline-block' }}>ravsbot-planificador.xv74e4.easypanel.host</a>
+                            <a href="https://agebatp-planificador.04uf76.easypanel.host" target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, fontWeight: 600, color: '#1E4D7B', textDecoration: 'none', padding: '6px 14px', borderRadius: 6, border: '1px solid #DBEAFE', background: '#EFF6FF', display: 'inline-block' }}>agebatp-planificador.04uf76.easypanel.host</a>
                         </div>
                         <button onClick={() => setShowQR(false)} style={{ marginTop: 20, ...S.btn('#F8FAFC', '#475569', '#D6DCE8') }}>Cerrar</button>
                     </div>
