@@ -23,7 +23,7 @@ import {
   runTransaction,
   deleteField
 } from "firebase/firestore";
-import { computePersonas, claveDoc } from "../utils/esinadHelpers";
+import { PERSONAL_ESINAD, computePersonas, claveDoc } from "../utils/esinadHelpers";
 
 // Helper to safely convert Firestore timestamps to ISO strings for compatibility
 export function mapDoc(docSnap) {
@@ -190,9 +190,11 @@ export async function setMonitoreoAcumulado(id, data) {
 
 // ── E-SINAD SEMANAS ──
 export function subscribeEsinadSemanas(callback) {
-  const q = query(collection(db, "esinadSemanas"), orderBy("createdAt", "desc"));
+  const q = query(collection(db, "esinadSemanas"));
   return onSnapshot(q, (snapshot) => {
-    const list = snapshot.docs.map(mapDoc);
+    const list = snapshot.docs.map(mapDoc).sort((a, b) =>
+      String(a.semana || a.id).localeCompare(String(b.semana || b.id))
+    );
     callback(list);
   }, (err) => console.error("Error subscribing to esinadSemanas:", err));
 }
@@ -209,16 +211,20 @@ export async function addEsinadSemana(data) {
 }
 
 /**
- * Fusión transaccional idempotente a esinadSemanas.
+ * Fusión transaccional idempotente a esinadSemanas y monitoreoSemanal.
  * Lee el documento existente → fusiona documentos (por tipoDocumento)
- * y movimientos (por hash) → recalcula personas → escribe con merge.
+ * y movimientos (por hash) → recalcula personas → escribe con merge y sincroniza monitoreoSemanal.
  * Re-ejecutar con los mismos datos da el mismo resultado (idempotente).
  */
 export async function mergeEsinadSemana(weekId, nuevosDocs, nuevosMov, meta = {}) {
   const ref = doc(db, "esinadSemanas", weekId);
+  const monRef = doc(db, "monitoreoSemanal", weekId);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
+    const monSnap = await tx.get(monRef);
     const prev = snap.exists() ? snap.data() : {};
+    const prevMon = monSnap.exists() ? monSnap.data() : {};
+
     // documentos: fusiona por tipoDocumento (clave única)
     const dMap = new Map();
     (prev.documentos || []).forEach(d => dMap.set(claveDoc(d), d));
@@ -227,17 +233,20 @@ export async function mergeEsinadSemana(weekId, nuevosDocs, nuevosMov, meta = {}
       dMap.set(claveDoc(d), { ...(dMap.get(claveDoc(d)) || {}), ...rest });
     });
     const documentos = [...dMap.values()];
+
     // movimientos: fusiona por hash
     const mMap = new Map();
     (prev.movimientos || []).forEach(m => mMap.set(m.hash, m));
     nuevosMov.forEach(m => mMap.set(m.hash, { personId: m.personId, hash: m.hash }));
     const movimientos = [...mMap.values()];
+
+    const personas = computePersonas(documentos, movimientos);
     const payload = {
       id: weekId,
       semana: weekId,
       documentos,
       movimientos,
-      personas: computePersonas(documentos, movimientos),
+      personas,
       totalFilas: movimientos.length,
       fechaCarga: new Date().toISOString(),
       nombreArchivo: meta.nombreArchivo || "Carga manual",
@@ -245,7 +254,88 @@ export async function mergeEsinadSemana(weekId, nuevosDocs, nuevosMov, meta = {}
     };
     if (!snap.exists()) payload.createdAt = serverTimestamp();
     tx.set(ref, payload, { merge: true });
+
+    // Sincronizar monitoreoSemanal/{weekId} preservando pendientes previos si existieran
+    const prevEntriesMap = new Map((prevMon.entries || []).map(e => [e.personId, e]));
+    const monEntries = PERSONAL_ESINAD.map(p => {
+      const pe = personas.find(x => x.personId === p.id) || {};
+      const oldEntry = prevEntriesMap.get(p.id) || {};
+      const inf = pe.informes || 0;
+      const ofi = pe.oficios || 0;
+      const ofm = pe.oficiosMultiples || 0;
+      const mem = pe.memorandums || 0;
+      return {
+        personId: p.id,
+        nombre: p.nombreCompleto || p.nombre,
+        shortName: p.shortName,
+        rol: p.rol,
+        tipo: p.tipo,
+        procesados: pe.procesadosSinad || 0,
+        pendientes: oldEntry.pendientes || 0,
+        informes: inf,
+        oficios: ofi,
+        oficiosMultiples: ofm,
+        memorandums: mem,
+        totalReal: pe.totalReal ?? (inf + ofi + ofm + mem),
+      };
+    });
+    tx.set(monRef, {
+      semana: weekId,
+      entries: monEntries,
+      updatedAt: serverTimestamp(),
+    });
   });
+}
+
+export async function recalcAndSaveMonitoreoAcumulado() {
+  const [monSnap, resSnap] = await Promise.all([
+    getDocs(collection(db, "monitoreoSemanal")),
+    getDoc(doc(db, "monitoreoAcumulado", "resumen")),
+  ]);
+  const prevValues = resSnap.exists() ? (resSnap.data().values || {}) : {};
+  const acc = {};
+  PERSONAL_ESINAD.forEach(p => {
+    acc[p.id] = { procesados: 0, pendientes: 0, informes: 0, oficios: 0, oficiosMultiples: 0, memorandums: 0, totalReal: 0 };
+  });
+
+  const weeksList = monSnap.docs
+    .map(d => ({ semana: d.data().semana || d.id, entries: d.data().entries || [] }))
+    .sort((a, b) => String(a.semana).localeCompare(String(b.semana)));
+
+  weeksList.forEach(w => {
+    w.entries.forEach(e => {
+      if (!acc[e.personId]) {
+        acc[e.personId] = { procesados: 0, pendientes: 0, informes: 0, oficios: 0, oficiosMultiples: 0, memorandums: 0, totalReal: 0 };
+      }
+      acc[e.personId].procesados += (e.procesados || 0);
+      acc[e.personId].informes += (e.informes || 0);
+      acc[e.personId].oficios += (e.oficios || 0);
+      acc[e.personId].oficiosMultiples += (e.oficiosMultiples || 0);
+      acc[e.personId].memorandums += (e.memorandums || 0);
+      acc[e.personId].totalReal += (e.totalReal || 0);
+    });
+  });
+
+  if (weeksList.length > 0) {
+    const latest = weeksList[weeksList.length - 1];
+    latest.entries.forEach(e => {
+      if (acc[e.personId]) acc[e.personId].pendientes = e.pendientes || 0;
+    });
+  }
+
+  Object.keys(acc).forEach(id => {
+    if (prevValues[id]?.pendientesManual !== undefined) {
+      acc[id].pendientes = prevValues[id].pendientesManual;
+      acc[id].pendientesManual = prevValues[id].pendientesManual;
+    }
+  });
+
+  await setDoc(doc(db, "monitoreoAcumulado", "resumen"), {
+    id: "resumen",
+    values: acc,
+    updatedAt: serverTimestamp(),
+  });
+  return acc;
 }
 
 export async function uploadEsinadExcelData(weekRecords, monitoreoRecords, acumuladoData) {

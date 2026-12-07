@@ -39,7 +39,9 @@ export default defineConfig({
       workbox: {
         skipWaiting: true,
         clientsClaim: true,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,jpeg}'],
+        globPatterns: ['**/*.{js,css,ico,png,svg,jpg,jpeg}'],
+        navigateFallback: null,
+        cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024
       }
     })
@@ -51,7 +53,16 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
-    minify: 'esbuild'
+    minify: 'esbuild',
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom'],
+          'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/storage'],
+          'vendor-office': ['xlsx', 'docx']
+        }
+      }
+    }
   }
 })
 

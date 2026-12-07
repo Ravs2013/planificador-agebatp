@@ -3,7 +3,7 @@
    AGEBATP — UGEL 03
    ════════════════════════════════════════════════════════════════ */
 
-const API_BASE = import.meta.env.VITE_N8N_BASE_URL || 'https://ravsbot-n8n.xv74e4.easypanel.host/webhook';
+const API_BASE = import.meta.env.VITE_N8N_BASE_URL || 'https://agebatp-n8n.04uf76.easypanel.host/webhook';
 const WEBHOOK_TOKEN = import.meta.env.VITE_N8N_WEBHOOK_TOKEN || '';
 
 async function request(endpoint, data, method = 'POST') {

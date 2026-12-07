@@ -309,5 +309,16 @@ service cloud.firestore {
       allow create: if true; // formulario de reclamos público
       allow read, update, delete: if isRole('admin');
     }
+
+    // Colecciones del servidor MCP (solo lectura para roles autorizados, escritura solo Admin SDK):
+    match /mcpAuditoria/{id} {
+      allow read: if isRole('admin') || isRole('jefatura');
+      allow write: if false;
+    }
+
+    match /mcpPapelera/{id} {
+      allow read: if isRole('admin');
+      allow write: if false;
+    }
   }
 }

@@ -4,16 +4,13 @@ import { API } from './api/endpoints';
 import Icon from './components/Icon';
 import QRCode from './components/QRCode';
 import LoginScreen from './components/LoginScreen';
-import MeetingRequest from './components/MeetingRequest';
 import MonitoreoModule from './components/MonitoreoModule';
 import FileAttachment from './components/FileAttachment';
 import EsinadExpedientes from './components/EsinadExpedientes';
-import RequerimientosModule from './components/RequerimientosModule';
 import DirectorioModule from './components/DirectorioModule';
-import ReportesModule from './components/ReportesModule';
 import { STAFF, priorityConfig, statusConfig, typeConfig, monthNames, dayNames, getDaysInMonth, getFirstDayOfMonth, fmtDate, todayStr } from './data/constants';
 import { calcularSLA } from './utils/slaCalculator';
-import { subscribeActividades, addActividad, updateActividad, deleteActividad, subscribeEvidencias, addEvidencia, subscribeUsuarios, subscribeReuniones } from './firebase/db';
+import { subscribeActividades, addActividad, updateActividad, deleteActividad, subscribeEvidencias, addEvidencia, subscribeUsuarios } from './firebase/db';
 import { uploadEvidencia, uploadEvidenciaDrive } from './firebase/storage';
 import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from './firebase/config';
@@ -63,7 +60,6 @@ export default function App() {
     const [dataLoading, setDataLoading] = useState(true);
     const [showAddStaff, setShowAddStaff] = useState(false);
     const [newStaffForm, setNewStaffForm] = useState({ name: '', role: '', phone: '', email: '', password: '' });
-    const [meetingRequests, setMeetingRequests] = useState([]);
     const [newActivity, setNewActivity] = useState({ title: '', type: 'estrategica', date: '', endDate: '', timeStart: '', timeEnd: '', location: '', priority: 'media', assigned: [], description: '', actions: [''] });
     const [activityFiles, setActivityFiles] = useState([]);
     const [evidenceFiles, setEvidenceFiles] = useState([]);
@@ -114,14 +110,7 @@ export default function App() {
         return () => unsubscribe();
     }, [user]);
 
-    // Subscripción en tiempo real a reuniones de Firestore
-    useEffect(() => {
-        if (!user) return;
-        const unsubscribe = subscribeReuniones((list) => {
-            setMeetingRequests(list || []);
-        });
-        return () => unsubscribe();
-    }, [user]);
+
 
 
     // Fetch evidencias en tiempo real al abrir modal de Actividad
@@ -299,13 +288,13 @@ export default function App() {
     const isUserJurado = !isUserAdminCYE && !isUserJuradoCOPAE && !isUserJuradoEureka && !isUserJuradoCYE && Boolean(user && (user.rol === 'jurado' || user.disciplinaId || (user.cargo && user.cargo.includes('Jurado'))));
 
     const ROLE_PERMS = {
-        admin: ["juegosflorales", "eureka", "creayemprende", "copae", "calendario", "actividades", "personal", "expedientes", "reuniones", "monitoreo", "requerimientos", "directorio", "reportes"],
+        admin: ["juegosflorales", "eureka", "creayemprende", "copae", "calendario", "actividades", "personal", "expedientes", "monitoreo", "directorio"],
         admin_cye: ["creayemprende"],
-        jefatura: ["juegosflorales", "eureka", "creayemprende", "copae", "calendario", "actividades", "personal", "expedientes", "reuniones", "monitoreo", "requerimientos", "directorio", "reportes"],
-        personal: ["juegosflorales", "eureka", "creayemprende", "copae", "calendario", "actividades", "expedientes", "reuniones", "monitoreo", "directorio", "reportes"],
+        jefatura: ["juegosflorales", "eureka", "creayemprende", "copae", "calendario", "actividades", "personal", "expedientes", "monitoreo", "directorio"],
+        personal: ["juegosflorales", "eureka", "creayemprende", "copae", "calendario", "actividades", "expedientes", "monitoreo", "directorio"],
         jurado: ["juegosflorales", "eureka", "creayemprende", "copae"],
         director: ["directorio"],
-        publico: ["calendario", "reuniones"]
+        publico: ["calendario"]
     };
     const perms = (isUserAdminCYE || isUserJuradoCYE)
         ? ["creayemprende"]
@@ -324,11 +313,8 @@ export default function App() {
         { id: 'actividades', label: 'Actividades', icon: 'list' },
         { id: 'personal', label: 'Personal', icon: 'users' },
         { id: 'expedientes', label: 'Expedientes', icon: 'folder' },
-        { id: 'reuniones', label: 'Reuniones', icon: 'calendar' },
         { id: 'monitoreo', label: 'Monitoreo', icon: 'barChart' },
-        { id: 'requerimientos', label: 'Requerimientos', icon: 'fileText' },
-        { id: 'directorio', label: 'Directorio', icon: 'users' },
-        { id: 'reportes', label: 'Reportes', icon: 'barChart' }
+        { id: 'directorio', label: 'Directorio', icon: 'users' }
     ];
     const tabs = allTabs.filter(t => perms.includes(t.id));
 
@@ -396,7 +382,7 @@ export default function App() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                         <img src="/logo-agebatp.jpeg" alt="AGEBATP" style={{ width: 46, height: 46, borderRadius: 8, objectFit: 'cover', boxShadow: '0 2px 8px rgba(202,138,4,0.3)' }} />
                         <div>
-                            <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 19, color: '#FFFFFF', letterSpacing: 0.2 }}>Sistema de Planificacion en Tiempo Real con IA AGEBATP 2026</div>
+                            <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 19, color: '#FFFFFF', letterSpacing: 0.2 }}>Área de Gestión de Educación Básica Alternativa y Técnico-Productiva (AGEBATP)</div>
                             <div style={{ fontSize: 11, color: '#94A3B8', fontWeight: 500, letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 2 }}>UGEL 03 - Unidad de Gestion Educativa Local</div>
                         </div>
                     </div>
@@ -404,7 +390,6 @@ export default function App() {
                         <button onClick={() => setShowQR(true)} style={S.btn('rgba(255,255,255,0.06)', '#E2E8F0', 'rgba(255,255,255,0.15)')}><Icon name="qrcode" size={14} />Acceso QR</button>
                         {canExport && <button onClick={exportToCSV} style={S.btn('rgba(255,255,255,0.06)', '#E2E8F0', 'rgba(255,255,255,0.15)')}><Icon name="download" size={14} />Exportar</button>}
                         {canCreate && <button onClick={() => setShowAddModal(true)} style={S.btn('#1E4D7B', '#FFFFFF', '#2563A0')}><Icon name="plus" size={14} />Nueva Actividad</button>}
-                        {isPublic && <button onClick={() => setActiveTab('reuniones')} style={S.btn('#7C3AED', '#FFFFFF', '#6D28D9')}><Icon name="calendar" size={14} />Solicitar Reunion</button>}
                         <div style={{ position: 'relative' }}>
                             <button onClick={() => setShowNotifPanel(!showNotifPanel)} style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(255,255,255,0.06)', color: '#E2E8F0', cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
                                 <Icon name="bell" size={14} />
@@ -856,78 +841,14 @@ export default function App() {
                     <EsinadExpedientes />
                 )}
 
-                {/* REUNIONES */}
-                {activeTab === 'reuniones' && (
-                    <div>
-                        <MeetingRequest onToast={addToast} />
-                        {/* Panel de Estado de Solicitudes - visible para publico */}
-                        {user && (
-                            <div style={{ ...S.card, marginTop: 20 }}>
-                                <div style={{ ...S.sectionTitle, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Icon name="list" size={16} color="#1E4D7B" />Mis Solicitudes de Reunion</span>
-                                    <span style={{ fontSize: '0.72rem', color: '#64748B', fontWeight: 500 }}>Sincronizado en tiempo real</span>
-                                </div>
-                                {meetingRequests.length === 0 ? (
-                                    <div style={{ textAlign: 'center', padding: 24, color: '#94A3B8', fontSize: 13 }}>No hay solicitudes registradas. Haz click en "Actualizar" para cargar.</div>
-                                ) : meetingRequests.map((r, i) => {
-                                    const st = r.estado?.toLowerCase();
-                                    const stColor = st === 'aceptada' ? '#15803D' : st === 'rechazada' ? '#B91C1C' : '#B45309';
-                                    const stBg = st === 'aceptada' ? '#F0FDF4' : st === 'rechazada' ? '#FEF2F2' : '#FFFBEB';
-                                    return (
-                                        <div key={i} style={{ ...S.card, borderLeft: `4px solid ${stColor}`, padding: 14, marginBottom: 10, background: stBg }}>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', flexWrap: 'wrap', gap: 8 }}>
-                                                <div><span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#1E4D7B', fontWeight: 600 }}>{r.reunion_id}</span></div>
-                                                <span style={{ ...S.badge(stBg, stColor), display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                                    {st === 'aceptada' ? <Icon name="check" size={10} /> : st === 'rechazada' ? <Icon name="x" size={10} /> : <Icon name="clock" size={10} />}
-                                                    {st === 'aceptada' ? 'ACEPTADA' : st === 'rechazada' ? 'RECHAZADA' : 'PENDIENTE'}
-                                                </span>
-                                            </div>
-                                            <div style={{ fontSize: 13, fontWeight: 600, color: '#1E293B', margin: '4px 0' }}>{r.motivo || 'Sin motivo'}</div>
-                                            <div style={{ display: 'flex', gap: 16, color: '#64748B', fontSize: 11, flexWrap: 'wrap' }}>
-                                                <span>Solicitante: {r.solicitante_nombre}</span>
-                                                <span>Personal: {STAFF.find(x => x.id === parseInt(r.personal_destino_id || r.personal_id))?.name || 'Personal'}</span>
-                                                <span>Fecha: {r.fecha_propuesta}</span>
-                                                <span>Hora: {r.hora_propuesta}</span>
-                                            </div>
-                                            {st === 'rechazada' && r.comentario_admin && (
-                                                <div style={{ marginTop: 8, padding: 10, background: '#FEE2E2', borderRadius: 6, fontSize: 12, color: '#991B1B' }}>
-                                                    <strong>Motivo del rechazo:</strong> {r.comentario_admin}
-                                                </div>
-                                            )}
-                                            {st === 'aceptada' && r.comentario_admin && (
-                                                <div style={{ marginTop: 8, padding: 10, background: '#DCFCE7', borderRadius: 6, fontSize: 12, color: '#166534' }}>
-                                                    <strong>Comentario:</strong> {r.comentario_admin}
-                                                </div>
-                                            )}
-                                            {r.respondido_por && <div style={{ fontSize: 10, color: '#94A3B8', marginTop: 6 }}>Respondido por: {r.respondido_por} | {r.fecha_respuesta}</div>}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
-                )}
-
-
-
                 {/* MONITOREO */}
                 {activeTab === 'monitoreo' && (
                     <MonitoreoModule />
                 )}
 
-                {/* REQUERIMIENTOS */}
-                {activeTab === 'requerimientos' && (
-                    <RequerimientosModule />
-                )}
-
                 {/* DIRECTORIO */}
                 {activeTab === 'directorio' && (
                     <DirectorioModule />
-                )}
-
-                {/* REPORTES / DASHBOARD */}
-                {activeTab === 'reportes' && (
-                    <ReportesModule />
                 )}
 
                 {/* JUEGOS FLORALES */}
@@ -1108,18 +1029,25 @@ export default function App() {
 
             {/* FOOTER */}
             <footer style={{ borderTop: '3px solid #CA8A04', background: '#0C1929', padding: '16px 28px', textAlign: 'center' }}>
-                <div style={{ fontSize: 11, color: '#94A3B8', letterSpacing: 0.5 }}>Sistema de Planificacion en Tiempo Real con IA AGEBATP 2026 - UGEL 03</div>
+                <div style={{ fontSize: 11, color: '#94A3B8', letterSpacing: 0.5 }}>Área de Gestión de Educación Básica Alternativa y Técnico-Productiva (AGEBATP) - UGEL 03</div>
                 <div style={{ fontSize: 10, color: '#64748B', marginTop: 4 }}>Area de Gestion de la Educacion Basica y Tecnico Productiva - {monthNames[currentMonth]} {currentYear}</div>
-                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', justifyContent: 'center', marginTop: 10 }}>
-                    <a href="/legal/privacidad" style={{ color: '#94A3B8', fontSize: '0.78rem', textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/privacidad'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Política de Privacidad</a>
-                    <span style={{ color: '#475569', fontSize: '0.78rem' }}>|</span>
-                    <a href="/legal/terminos" style={{ color: '#94A3B8', fontSize: '0.78rem', textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/terminos'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Términos y Condiciones</a>
-                    <span style={{ color: '#475569', fontSize: '0.78rem' }}>|</span>
-                    <a href="/legal/aviso" style={{ color: '#94A3B8', fontSize: '0.78rem', textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/aviso'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Aviso Legal</a>
-                    <span style={{ color: '#475569', fontSize: '0.78rem' }}>|</span>
-                    <a href="/legal/reclamaciones" style={{ color: '#94A3B8', fontSize: '0.78rem', textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/reclamaciones'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Libro de Reclamaciones</a>
-                    <span style={{ color: '#475569', fontSize: '0.78rem' }}>|</span>
-                    <a href="/legal/eliminacion-datos" style={{ color: '#94A3B8', fontSize: '0.78rem', textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/eliminacion-datos'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Eliminación de Datos</a>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, marginTop: 10 }}>
+                    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center' }}>
+                        <a href="/legal/privacidad" style={{ color: '#94A3B8', fontSize: '0.78rem', textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/privacidad'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Política de Privacidad</a>
+                        <span style={{ color: '#475569', fontSize: '0.78rem' }}>|</span>
+                        <a href="/legal/terminos" style={{ color: '#94A3B8', fontSize: '0.78rem', textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/terminos'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Términos y Condiciones</a>
+                        <span style={{ color: '#475569', fontSize: '0.78rem' }}>|</span>
+                        <a href="/legal/aviso" style={{ color: '#94A3B8', fontSize: '0.78rem', textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/aviso'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Aviso Legal</a>
+                        <span style={{ color: '#475569', fontSize: '0.78rem' }}>|</span>
+                        <a href="/legal/reclamaciones" style={{ color: '#94A3B8', fontSize: '0.78rem', textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/reclamaciones'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Libro de Reclamaciones</a>
+                        <span style={{ color: '#475569', fontSize: '0.78rem' }}>|</span>
+                        <a href="/legal/eliminacion-datos" style={{ color: '#94A3B8', fontSize: '0.78rem', textDecoration: 'none' }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/eliminacion-datos'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Eliminación de Datos</a>
+                    </div>
+                    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center' }}>
+                        <a href="/legal/plan-accion-ia" style={{ color: '#CBD5E1', fontSize: '0.78rem', textDecoration: 'none', fontWeight: 500 }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/plan-accion-ia'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Plan de Acción IA 2026–2027</a>
+                        <span style={{ color: '#475569', fontSize: '0.78rem' }}>|</span>
+                        <a href="/legal/reglas-uso-ia" style={{ color: '#CBD5E1', fontSize: '0.78rem', textDecoration: 'none', fontWeight: 500 }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/reglas-uso-ia'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Reglas de Uso IA Generativa</a>
+                    </div>
                 </div>
             </footer>
 

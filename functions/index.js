@@ -139,3 +139,23 @@ exports.subirEvidenciaActividad = onCall(
     }
   }
 );
+
+// 3. Servidor MCP Streamable HTTP (Model Context Protocol) para Agentes IA (Claude Web, etc.)
+const { onRequest } = require("firebase-functions/v2/https");
+let _mcpApp = null;
+
+exports.mcp = onRequest(
+  {
+    cors: true,
+    timeoutSeconds: 300,
+    memory: "512MiB",
+    invoker: "public"
+  },
+  (req, res) => {
+    if (!_mcpApp) {
+      const { obtenerMcpApp } = require("./mcpBundle.cjs");
+      _mcpApp = obtenerMcpApp();
+    }
+    return _mcpApp(req, res);
+  }
+);

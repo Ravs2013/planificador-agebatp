@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import Icon from './Icon';
 import { addReclamacion } from '../firebase/db';
 import { API } from '../api/endpoints';
+import { PlanAccionIADoc, ReglasUsoIADoc } from './LegalIADocs';
 
 export default function LegalPages({ path, onBack }) {
     const [activePage, setActivePage] = useState('privacidad');
@@ -27,7 +28,7 @@ export default function LegalPages({ path, onBack }) {
     useEffect(() => {
         if (path) {
             const page = path.split('/').pop();
-            if (['privacidad', 'terminos', 'aviso', 'reclamaciones', 'eliminacion-datos'].includes(page)) {
+            if (['privacidad', 'terminos', 'aviso', 'reclamaciones', 'eliminacion-datos', 'plan-accion-ia', 'reglas-uso-ia'].includes(page)) {
                 setActivePage(page === 'eliminacion-datos' ? 'eliminacion' : page);
             }
         }
@@ -150,17 +151,22 @@ export default function LegalPages({ path, onBack }) {
             </header>
 
             {/* Print Only Header */}
-            <div className="print-only" style={{ display: 'none', borderBottom: '2px solid #000', paddingBottom: 10, marginBottom: 20 }}>
-                <h2>LIBRO DE RECLAMACIONES DE LA UGEL 03</h2>
-                <p>Fecha de impresión: {new Date().toLocaleDateString()} {new Date().toLocaleTimeString()}</p>
-            </div>
+            {activePage === 'reclamaciones' && (
+                <div className="print-only" style={{ display: 'none', borderBottom: '2px solid #000', paddingBottom: 10, marginBottom: 20 }}>
+                    <h2>LIBRO DE RECLAMACIONES DE LA UGEL 03</h2>
+                    <p>Fecha de impresión: {new Date().toLocaleDateString()} {new Date().toLocaleTimeString()}</p>
+                </div>
+            )}
 
             {/* Layout */}
-            <div style={S.layout} className="print-full-width">
+            <div style={S.layout} className="legal-layout print-full-width">
                 {/* Sidebar */}
                 <aside style={S.sidebar} className="no-print">
+                    <div style={{ fontSize: 10, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: 1, padding: '2px 10px 8px' }}>
+                        Marco Legal y Transparencia
+                    </div>
                     <button style={S.sidebarBtn(activePage === 'privacidad')} onClick={() => handlePageChange('privacidad')}>
-                        <Icon name="shield" size={15} /> Polít. de Privacidad
+                        <Icon name="shield" size={15} /> Política de Privacidad
                     </button>
                     <button style={S.sidebarBtn(activePage === 'terminos')} onClick={() => handlePageChange('terminos')}>
                         <Icon name="fileText" size={15} /> Términos y Condiciones
@@ -174,6 +180,18 @@ export default function LegalPages({ path, onBack }) {
                     <button style={S.sidebarBtn(activePage === 'eliminacion')} onClick={() => handlePageChange('eliminacion')}>
                         <Icon name="trash" size={15} /> Eliminación de Datos
                     </button>
+
+                    <div style={{ borderTop: '1px solid #E2E8F0', margin: '12px 0 10px', paddingTop: 12 }}>
+                        <div style={{ fontSize: 10, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: 1, padding: '0 10px 8px' }}>
+                            Gobernanza de IA
+                        </div>
+                        <button style={S.sidebarBtn(activePage === 'plan-accion-ia')} onClick={() => handlePageChange('plan-accion-ia')}>
+                            <Icon name="bookOpen" size={15} /> Plan de Acción IA 2026–2027
+                        </button>
+                        <button style={S.sidebarBtn(activePage === 'reglas-uso-ia')} onClick={() => handlePageChange('reglas-uso-ia')}>
+                            <Icon name="checkCircle" size={15} /> Reglas de Uso IA Generativa
+                        </button>
+                    </div>
                 </aside>
 
                 {/* Main Content */}
@@ -617,11 +635,27 @@ export default function LegalPages({ path, onBack }) {
                             </p>
                         </div>
                     )}
+
+                    {/* PLAN DE ACCIÓN DE IA 2026-2027 */}
+                    {activePage === 'plan-accion-ia' && (
+                        <PlanAccionIADoc onPrint={handlePrint} />
+                    )}
+
+                    {/* REGLAS DE USO DE IA GENERATIVA */}
+                    {activePage === 'reglas-uso-ia' && (
+                        <ReglasUsoIADoc onPrint={handlePrint} />
+                    )}
                 </main>
             </div>
             
-            {/* CSS styles to insert dynamically for printing */}
+            {/* CSS styles to insert dynamically for printing and responsive layout */}
             <style>{`
+                @media (max-width: 860px) {
+                    .legal-layout {
+                        grid-template-columns: 1fr !important;
+                        gap: 18px !important;
+                    }
+                }
                 @media print {
                     .no-print {
                         display: none !important;

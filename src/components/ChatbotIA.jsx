@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { subscribeActividades, subscribeReuniones, subscribeEsinadSemanas, subscribeDirectorioCeba, subscribeDirectorioCetpro, subscribeMonitoreoDocente } from "../firebase/db";
+import { subscribeActividades, subscribeEsinadSemanas, subscribeDirectorioCeba, subscribeDirectorioCetpro, subscribeMonitoreoDocente } from "../firebase/db";
 import { getChatModel } from "../firebase/config";
 
 const C = {
@@ -31,7 +31,6 @@ export default function ChatbotIA() {
 
     // Context states from Firestore
     const [activities, setActivities] = useState([]);
-    const [meetings, setMeetings] = useState([]);
     const [esinadWeeks, setEsinadWeeks] = useState([]);
     const [cebas, setCebas] = useState([]);
     const [cetpros, setCetpros] = useState([]);
@@ -41,7 +40,6 @@ export default function ChatbotIA() {
     // Subscriptions
     useEffect(() => {
         const unsubAct = subscribeActividades(setActivities);
-        const unsubMeet = subscribeReuniones(setMeetings);
         const unsubSinad = subscribeEsinadSemanas(setEsinadWeeks);
         const unsubCeba = subscribeDirectorioCeba(setCebas);
         const unsubCetpro = subscribeDirectorioCetpro(setCetpros);
@@ -49,7 +47,6 @@ export default function ChatbotIA() {
         const unsubEtp = subscribeMonitoreoDocente("ETP", setMonitoreosEtp);
         return () => {
             unsubAct();
-            unsubMeet();
             unsubSinad();
             unsubCeba();
             unsubCetpro();
@@ -69,9 +66,6 @@ export default function ChatbotIA() {
         const pendAct = activities.filter(a => a.estado === "pendiente" || !a.estado).length;
         const procAct = activities.filter(a => a.estado === "en_proceso").length;
         const compAct = activities.filter(a => a.estado === "completado").length;
-
-        const pendingMeets = meetings.filter(m => m.estado === "pendiente" || !m.estado).length;
-        const approvedMeets = meetings.filter(m => m.estado === "aprobado").length;
 
         const totalSinadRows = esinadWeeks.reduce((acc, w) => acc + (w.totalFilas || 0), 0);
 
@@ -116,9 +110,6 @@ Aquí tienes el estado actual del sistema en tiempo real:
   * Pendientes: ${pendAct}
   * En proceso: ${procAct}
   * Completadas: ${compAct}
-- Solicitudes de reuniones: ${meetings.length} en total.
-  * Pendientes de aprobación: ${pendingMeets}
-  * Aprobadas/Programadas: ${approvedMeets}
 - Monitoreo E-SINAD:
   * Semanas de expedientes registradas: ${esinadWeeks.length}
   * Total de expedientes cargados e investigados en el sistema: ${totalSinadRows}
@@ -139,7 +130,7 @@ ${ebaFormatted || "No hay registros."}
 
 MONITOREO DOCENTE ETP (Fichas de Monitoreo):
 ${etpFormatted || "No hay registros."}`;
-    }, [activities, meetings, esinadWeeks, cebas, cetpros, monitoreosEba, monitoreosEtp]);
+    }, [activities, esinadWeeks, cebas, cetpros, monitoreosEba, monitoreosEtp]);
 
     const handleSend = async (e) => {
         e.preventDefault();

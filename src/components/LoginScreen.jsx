@@ -174,16 +174,23 @@ export default function LoginScreen() {
                 )}
             </div>
 
-            <footer style={{ marginTop: 24, textAlign: "center", display: "flex", gap: 14, flexWrap: "wrap", justifyContent: "center", maxWidth: 600 }}>
-                <a href="/legal/privacidad" style={{ color: "#94A3B8", fontSize: "0.78rem", textDecoration: "none" }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/privacidad'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Política de Privacidad</a>
-                <span style={{ color: "#475569", fontSize: "0.78rem" }}>|</span>
-                <a href="/legal/terminos" style={{ color: "#94A3B8", fontSize: "0.78rem", textDecoration: "none" }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/terminos'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Términos y Condiciones</a>
-                <span style={{ color: "#475569", fontSize: "0.78rem" }}>|</span>
-                <a href="/legal/aviso" style={{ color: "#94A3B8", fontSize: "0.78rem", textDecoration: "none" }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/aviso'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Aviso Legal</a>
-                <span style={{ color: "#475569", fontSize: "0.78rem" }}>|</span>
-                <a href="/legal/reclamaciones" style={{ color: "#94A3B8", fontSize: "0.78rem", textDecoration: "none" }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/reclamaciones'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Libro de Reclamaciones</a>
-                <span style={{ color: "#475569", fontSize: "0.78rem" }}>|</span>
-                <a href="/legal/eliminacion-datos" style={{ color: "#94A3B8", fontSize: "0.78rem", textDecoration: "none" }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/eliminacion-datos'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Eliminación de Datos</a>
+            <footer style={{ marginTop: 26, textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 8, maxWidth: 760 }}>
+                <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "center", alignItems: "center" }}>
+                    <a href="/legal/privacidad" style={{ color: "#94A3B8", fontSize: "0.78rem", textDecoration: "none" }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/privacidad'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Política de Privacidad</a>
+                    <span style={{ color: "#475569", fontSize: "0.78rem" }}>|</span>
+                    <a href="/legal/terminos" style={{ color: "#94A3B8", fontSize: "0.78rem", textDecoration: "none" }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/terminos'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Términos y Condiciones</a>
+                    <span style={{ color: "#475569", fontSize: "0.78rem" }}>|</span>
+                    <a href="/legal/aviso" style={{ color: "#94A3B8", fontSize: "0.78rem", textDecoration: "none" }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/aviso'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Aviso Legal</a>
+                    <span style={{ color: "#475569", fontSize: "0.78rem" }}>|</span>
+                    <a href="/legal/reclamaciones" style={{ color: "#94A3B8", fontSize: "0.78rem", textDecoration: "none" }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/reclamaciones'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Libro de Reclamaciones</a>
+                    <span style={{ color: "#475569", fontSize: "0.78rem" }}>|</span>
+                    <a href="/legal/eliminacion-datos" style={{ color: "#94A3B8", fontSize: "0.78rem", textDecoration: "none" }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/eliminacion-datos'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Eliminación de Datos</a>
+                </div>
+                <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "center", alignItems: "center" }}>
+                    <a href="/legal/plan-accion-ia" style={{ color: "#CBD5E1", fontSize: "0.78rem", textDecoration: "none", fontWeight: 500 }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/plan-accion-ia'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Plan de Acción IA 2026–2027</a>
+                    <span style={{ color: "#475569", fontSize: "0.78rem" }}>|</span>
+                    <a href="/legal/reglas-uso-ia" style={{ color: "#CBD5E1", fontSize: "0.78rem", textDecoration: "none", fontWeight: 500 }} onClick={(e) => { e.preventDefault(); window.history.pushState({}, '', '/legal/reglas-uso-ia'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Reglas de Uso IA Generativa</a>
+                </div>
             </footer>
         </div>
     );

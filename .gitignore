@@ -28,3 +28,9 @@ backup_*.json
 .idea/
 .DS_Store
 Thumbs.db
+
+# MCP Server
+mcp-server/salidas/
+mcp-server/dist/
+functions/mcpBundle.cjs
+functions/mcpBundle.cjs.map

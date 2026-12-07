@@ -26,6 +26,8 @@ import {
 } from "../utils/directorioExcel";
 import TablaDirectorio from "./directorio/TablaDirectorio";
 import PestanasDetalle from "./directorio/PestanasDetalle";
+import SupervisionCetproDetalle from "./directorio/SupervisionCetproDetalle";
+import ModalCuadroSupervisionCetpro2026 from "./directorio/ModalCuadroSupervisionCetpro2026";
 
 /* ═══════════════════════════════════════════════════════════
    PALETA GUBERNAMENTAL UGEL 03 — AGEBATP
@@ -116,8 +118,11 @@ const S = {
 function normalizarCetpro(d) {
     if (!d) return null;
     const totalDoc = d.totalDocentes ?? d.docentesCenso ?? null;
+    // Total matrícula oficial 2026: suma anual 2026-I + 2026-II in situ o censo previo
+    const estudiantes = d.matriculados2026Total ?? d.supervision2026?.matricula?.totalAnual ?? d.alumnosCenso ?? null;
     return {
         ...d,
+        alumnosCenso: estudiantes,
         totalDocentes: totalDoc,
         docentesCenso: totalDoc,
         talleres: (d.talleres || []).map(t => ({ ...t, tipoSede: t.tipoSede ?? t.sede ?? null })),
@@ -139,6 +144,8 @@ export default function DirectorioCETPRO() {
     const [searchTerm, setSearchTerm] = useState("");
     const [distritoFilter, setDistritoFilter] = useState("todos");
     const [gestionFilter, setGestionFilter] = useState("todos");
+    const [reiFilter, setReiFilter] = useState("todos");
+    const [showCuadroSupervision, setShowCuadroSupervision] = useState(false);
     const [selectedItem, setSelectedItem] = useState(null);
     const [modalTab, setModalTab] = useState("resumen");
     const [personalSearch, setPersonalSearch] = useState("");
@@ -220,6 +227,12 @@ export default function DirectorioCETPRO() {
         return [...set].sort();
     }, [data]);
 
+    // Redes Educativas Institucionales (REI) unicas validas
+    const reis = useMemo(() => {
+        const set = new Set(data.map(c => c.rei).filter(r => r && r !== "—"));
+        return [...set].sort((a, b) => Number(a) - Number(b));
+    }, [data]);
+
     // Datos filtrados por busqueda y selectores
     const filtered = useMemo(() => {
         let f = [...data];
@@ -235,7 +248,10 @@ export default function DirectorioCETPRO() {
                         (c.correoInstitucional || "").toLowerCase().includes(term) ||
                         (c.codigoLocal || "").toLowerCase().includes(term) ||
                         (c.codigoModular || "").toLowerCase().includes(term) ||
-                        (c.direccion || "").toLowerCase().includes(term);
+                        (c.direccion || "").toLowerCase().includes(term) ||
+                        (c.rei ? `rei ${c.rei}` : "").toLowerCase().includes(term) ||
+                        (c.monitorSupervision || "").toLowerCase().includes(term) ||
+                        (c.condicionDirector || "").toLowerCase().includes(term);
                     if (matchDirect) return true;
                     const matchProg = (c.programas || []).some(p => (p.programa || "").toLowerCase().includes(term));
                     if (matchProg) return true;
@@ -249,9 +265,12 @@ export default function DirectorioCETPRO() {
             if (gestionFilter !== "todos") {
                 f = f.filter(c => gestionMeta(c.tipoGestion).etiqueta === gestionFilter);
             }
+            if (reiFilter !== "todos") {
+                f = f.filter(c => c.rei === reiFilter);
+            }
         }
         return f;
-    }, [data, searchTerm, distritoFilter, gestionFilter, user]);
+    }, [data, searchTerm, distritoFilter, gestionFilter, reiFilter, user]);
 
     // KPIs con regla R-3f
     const kpis = useMemo(() => {
@@ -748,6 +767,9 @@ export default function DirectorioCETPRO() {
                     </p>
                 </div>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <button onClick={() => setShowCuadroSupervision(true)} style={{ ...S.btn("#EFF6FF", C.navy4, "#BFDBFE"), fontWeight: 700 }}>
+                        {Icons.grid(14, C.navy4)} Cuadro General 2026
+                    </button>
                     {(isRole('admin') || isRole('jefatura')) && (
                         <button onClick={openAddCETPRO} style={S.btn(C.navy4, C.white, C.navy5)}>
                             + Agregar CETPRO
@@ -817,6 +839,10 @@ export default function DirectorioCETPRO() {
                             <option value="todos">Todos los distritos</option>
                             {distritos.map(d => <option key={d} value={d}>{d}</option>)}
                         </select>
+                        <select value={reiFilter} onChange={e => setReiFilter(e.target.value)} style={{ ...S.input, minWidth: 140 }}>
+                            <option value="todos">Todas las REI</option>
+                            {reis.map(r => <option key={r} value={r}>REI {r}</option>)}
+                        </select>
                         <select value={gestionFilter} onChange={e => setGestionFilter(e.target.value)} style={{ ...S.input, minWidth: 150 }}>
                             <option value="todos">Toda gestion</option>
                             <option value="ESTATAL">Estatal</option>
@@ -829,7 +855,7 @@ export default function DirectorioCETPRO() {
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 14, marginBottom: 24 }}>
                         <StatCard icon={Icons.school(20, C.navy4)} label="TOTAL CETPRO" value={kpis.totalCETPRO} sub="Instituciones registradas" border={C.navy4} />
                         {kpis.totalEstudiantes > 0 && (
-                            <StatCard icon={Icons.users(20, C.green)} label="TOTAL ESTUDIANTES" value={kpis.totalEstudiantes.toLocaleString("es-PE")} sub="Alumnos matriculados (censo)" border={C.green} />
+                            <StatCard icon={Icons.users(20, C.green)} label="TOTAL ESTUDIANTES" value={kpis.totalEstudiantes.toLocaleString("es-PE")} sub="Matrícula oficial 2026 (anual)" border={C.green} />
                         )}
                         {kpis.totalDocentes > 0 && (
                             <StatCard icon={Icons.book(20, C.indigo)} label="TOTAL DOCENTES" value={kpis.totalDocentes.toLocaleString("es-PE")} sub="Docentes censo" border={C.indigo} />
@@ -896,9 +922,24 @@ export default function DirectorioCETPRO() {
                             // Baldosas filtradas por metricaVisible (R-3c)
                             const baldosas = [
                                 { etiqueta: "ESTUDIANTES", valor: cetpro.alumnosCenso, color: C.green },
-                                { etiqueta: "DOCENTES", valor: cetpro.totalDocentes, color: C.indigo },
-                                { etiqueta: "TALLERES", valor: cetpro.talleresCenso, color: C.amber },
-                                { etiqueta: "PROGRAMAS", valor: cetpro.programas?.length, color: C.navy5 },
+                                ...(cetpro.supervision2026 ? [
+                                    { 
+                                        etiqueta: "2026-I / II", 
+                                        valor: cetpro.matriculados2026_I, 
+                                        display: `${cetpro.matriculados2026_I || 0} / ${cetpro.matriculados2026_II || 0}`, 
+                                        color: C.navy4 
+                                    },
+                                    { 
+                                        etiqueta: "SUPERVISIÓN", 
+                                        valor: cetpro.cumplimientoSupervision2026, 
+                                        display: cetpro.cumplimientoSupervision2026 != null ? `${Number(cetpro.cumplimientoSupervision2026).toFixed(1).replace(/\.0$/, "")}%` : null, 
+                                        color: cetpro.cumplimientoSupervision2026 >= 80 ? C.teal : C.amber 
+                                    },
+                                ] : [
+                                    { etiqueta: "DOCENTES", valor: cetpro.totalDocentes, color: C.indigo },
+                                    { etiqueta: "TALLERES", valor: cetpro.talleresCenso, color: C.amber },
+                                    { etiqueta: "PROGRAMAS", valor: cetpro.programas?.length, color: C.navy5 },
+                                ])
                             ].filter(b => metricaVisible(b.valor));
 
                             return (
@@ -920,6 +961,11 @@ export default function DirectorioCETPRO() {
                                             {cetpro.nombre}
                                         </h4>
                                         <div style={{ display: "flex", gap: 4, flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                                            {cetpro.rei && (
+                                                <span style={S.badge("#EEF2FF", "#4338CA", "#C7D2FE")}>
+                                                    REI {cetpro.rei}
+                                                </span>
+                                            )}
                                             <span style={S.badge(gMeta.bg, gMeta.color, gMeta.borde)}>
                                                 {gMeta.etiqueta}
                                             </span>
@@ -997,7 +1043,7 @@ export default function DirectorioCETPRO() {
                                             baldosas.map((st, i) => (
                                                 <div key={i} style={{ flex: 1, textAlign: "center", borderRight: i < baldosas.length - 1 ? `1px solid ${C.g100}` : "none" }}>
                                                     <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "1rem", fontWeight: 700, color: st.color }}>
-                                                        {fmt(st.valor)}
+                                                        {st.display ? st.display : (fmt(st.valor) ?? st.valor)}
                                                     </div>
                                                     <div style={{ fontSize: "0.58rem", color: C.g500, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em", fontFamily: "'DM Sans', sans-serif" }}>
                                                         {st.etiqueta}
@@ -1042,6 +1088,9 @@ export default function DirectorioCETPRO() {
                                     <span style={S.badge(gestionMeta(selectedItem.tipoGestion).bg, gestionMeta(selectedItem.tipoGestion).color, gestionMeta(selectedItem.tipoGestion).borde)}>
                                         {gestionMeta(selectedItem.tipoGestion).etiqueta}
                                     </span>
+                                    {selectedItem.rei && (
+                                        <span style={S.badge("#EEF2FF", "#4338CA", "#C7D2FE")}>REI {selectedItem.rei}</span>
+                                    )}
                                     {selectedItem.distrito && (
                                         <span style={S.badge(`${C.navy5}15`, C.navy5, `${C.navy5}30`)}>{selectedItem.distrito}</span>
                                     )}
@@ -1077,12 +1126,23 @@ export default function DirectorioCETPRO() {
                                 onCambiar={setModalTab}
                                 pestanas={[
                                     { id: "resumen", label: "Resumen" },
+                                    {
+                                        id: "supervision",
+                                        label: "Supervisión 2026",
+                                        conteo: selectedItem.cumplimientoSupervision2026 != null ? `${selectedItem.cumplimientoSupervision2026}%` : undefined,
+                                        visible: Boolean(selectedItem.supervision2026)
+                                    },
                                     { id: "programas", label: "Programas", conteo: selectedItem.programas?.length || 0, visible: (selectedItem.programas?.length || 0) > 0 },
                                     { id: "continua", label: "Formación continua", conteo: selectedItem.modulosFormacionContinua?.length || 0, visible: (selectedItem.modulosFormacionContinua?.length || 0) > 0 },
                                     { id: "talleres", label: "Talleres y sedes", conteo: selectedItem.talleres?.length || 0, visible: (selectedItem.talleres?.length || 0) > 0 },
                                     { id: "personal", label: "Personal", conteo: selectedItem.personal?.length || 0, visible: (selectedItem.personal?.length || 0) > 0 },
                                 ]}
                             />
+
+                            {/* PESTAÑA: SUPERVISIÓN 2026 */}
+                            {modalTab === "supervision" && selectedItem.supervision2026 && (
+                                <SupervisionCetproDetalle cetpro={selectedItem} />
+                            )}
 
                             {/* PESTAÑA: RESUMEN */}
                             {modalTab === "resumen" && (
@@ -1091,6 +1151,7 @@ export default function DirectorioCETPRO() {
                                     <SectionTitle>Datos Institucionales</SectionTitle>
                                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px 20px", marginBottom: 20 }}>
                                         <FieldRow label="Codigo de Local" value={selectedItem.codigoLocal} mono />
+                                        <FieldRow label="Red Educativa (REI)" value={selectedItem.rei ? `REI ${selectedItem.rei}` : null} mono />
                                         <FieldRow label="Codigo Modular" value={selectedItem.codigoModular} mono />
                                         <FieldRow label="Tipo de Gestion" value={selectedItem.tipoGestion} />
                                         <FieldRow label="Distrito" value={selectedItem.distrito} />
@@ -1748,6 +1809,17 @@ export default function DirectorioCETPRO() {
                     </div>
                 </div>
             )}
+
+            {/* Modal de Cuadro General de Supervisión y Matrícula 2026 */}
+            <ModalCuadroSupervisionCetpro2026
+                cetpros={data}
+                isOpen={showCuadroSupervision}
+                onClose={() => setShowCuadroSupervision(false)}
+                onSelectCetpro={(c) => {
+                    setSelectedItem(c);
+                    setModalTab("supervision");
+                }}
+            />
         </div>
     );
 }

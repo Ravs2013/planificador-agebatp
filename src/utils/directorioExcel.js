@@ -153,6 +153,7 @@ export const HOJAS_CEBA = {
     sedes:     ["SEDES Y LOCALES", "SEDES", "LOCALES"],
     personal:  ["PERSONAL DOCENTE", "PERSONAL"],
     distancia: ["ATENCIÓN A DISTANCIA", "ATENCION A DISTANCIA", "DISTANCIA"],
+    monitoreoGestion: ["MONITOREO GESTIÓN IIEE", "MONITOREO GESTION IIEE", "SUPERVISIÓN GESTIÓN IIEE"],
     resumen:   ["RESUMEN", "RESUMEN GENERAL"],
 };
 
@@ -162,6 +163,7 @@ export const HOJAS_CETPRO = {
     continua:  ["FORMACIÓN CONTINUA", "FORMACION CONTINUA"],
     talleres:  ["TALLERES Y SEDES", "TALLERES"],
     personal:  ["PERSONAL DOCENTE", "PERSONAL"],
+    monitoreoGestion: ["MONITOREO GESTIÓN IIEE", "MONITOREO GESTION IIEE", "SUPERVISIÓN GESTIÓN IIEE"],
     resumen:   ["RESUMEN", "RESUMEN GENERAL"],
 };
 
@@ -572,6 +574,55 @@ export function parseDirectorioCebaV2(wb, meta = {}) {
         }
     }
 
+    // ── Hoja MONITOREO GESTIÓN IIEE (Opcional) ──
+    const hojaMG = buscarHoja(wb, HOJAS_CEBA.monitoreoGestion);
+    if (hojaMG) {
+        const filas = filasDeHoja(hojaMG.ws);
+        const rCab = detectarFilaCabecera(filas);
+        const cab = filas[rCab] || [];
+        for (let r = rCab + 1; r < filas.length; r++) {
+            const f = filas[r];
+            if (!f || f.length === 0) continue;
+            const instNom = txt(f[3]);
+            if (!instNom) continue;
+            const k = clave(instNom).replace(/CARRION/g, "CARREON").replace(/CARBAJAL/g, "CARVAJAL");
+            const inst = mapInst.get(clave(instNom)) || mapInst.get(k);
+            if (inst) {
+                const itemsCge = {};
+                for (let c = 27; c < cab.length; c++) {
+                    const hTxt = txt(cab[c]);
+                    if (hTxt) itemsCge[hTxt] = txt(f[c]);
+                }
+                inst.monitoreoGestion2026 = {
+                    rei: txt(f[4]),
+                    fechaSupervision: txt(f[5]),
+                    horaSupervision: txt(f[6]),
+                    especialista: txt(f[7]),
+                    directorSupervisado: txt(f[8]),
+                    dniDirector: txt(f[9]),
+                    condicionDirector: txt(f[10]),
+                    seccionesIniInt: num(f[11]),
+                    seccionesAvanzado: num(f[12]),
+                    totalSecciones: num(f[13]),
+                    matriculaIniInt: num(f[14]),
+                    asistentesIniInt: num(f[15]),
+                    matriculaAvanzado: num(f[16]),
+                    asistentesAvanzado: num(f[17]),
+                    totalMatriculados2026II: num(f[18]),
+                    totalAsistentes2026II: num(f[19]),
+                    porcentajeAsistencia: num(f[20]),
+                    itemsEvaluados: num(f[21]),
+                    conformes: num(f[22]),
+                    noConformes: num(f[23]),
+                    noCorresponde: num(f[24]),
+                    porcentajeCumplimiento: num(f[25]),
+                    visitasMonitoreoDocente: num(f[26]),
+                    indicadores: itemsCge,
+                };
+            }
+        }
+    }
+
     // Post-procesamiento y validaciones por institucion
     instituciones.forEach(inst => {
         const sinResponsable = !inst.directorNombreCompleto;
@@ -832,6 +883,52 @@ export function parseDirectorioCetproV2(wb, meta = {}) {
                 });
             } else {
                 incidencias.push({ nivel: "aviso", codigo: "HUERFANO", mensaje: `Registro huérfano en PERSONAL (fila ${r + 1}): "${instNom}" no coincide con el directorio principal.` });
+            }
+        }
+    }
+
+    // ── Hoja MONITOREO GESTIÓN IIEE (Opcional) ──
+    const hojaMG = buscarHoja(wb, HOJAS_CETPRO.monitoreoGestion);
+    if (hojaMG) {
+        const filas = filasDeHoja(hojaMG.ws);
+        const rCab = detectarFilaCabecera(filas);
+        const cab = filas[rCab] || [];
+        for (let r = rCab + 1; r < filas.length; r++) {
+            const f = filas[r];
+            if (!f || f.length === 0) continue;
+            const instNom = txt(f[3]);
+            if (!instNom) continue;
+            const inst = mapInst.get(clave(instNom));
+            if (inst) {
+                const itemsCge = {};
+                for (let c = 25; c < cab.length; c++) {
+                    const hTxt = txt(cab[c]);
+                    if (hTxt) itemsCge[hTxt] = txt(f[c]);
+                }
+                inst.monitoreoGestion2026 = {
+                    rei: txt(f[4]),
+                    distrito: txt(f[5]),
+                    fechaSupervision: txt(f[6]),
+                    horaSupervision: txt(f[7]),
+                    especialista: txt(f[8]),
+                    directorSupervisado: txt(f[9]),
+                    dniDirector: txt(f[10]),
+                    cargoCondicion: txt(f[11]),
+                    matricula2026I: num(f[12]),
+                    matricula2026II: num(f[13]),
+                    totalAnual2026: num(f[14]),
+                    planesEstudio2026I: num(f[15]),
+                    planesEstudio2026II: num(f[16]),
+                    aulas2026II: num(f[17]),
+                    talleres2026II: num(f[18]),
+                    itemsEvaluados: num(f[19]),
+                    conformes: num(f[20]),
+                    noConformes: num(f[21]),
+                    noCorresponde: num(f[22]),
+                    porcentajeCumplimiento: num(f[23]),
+                    visitasMonitoreoDocente: num(f[24]),
+                    indicadores: itemsCge,
+                };
             }
         }
     }

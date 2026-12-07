@@ -56,36 +56,160 @@ if (recaptchaSiteKey) {
   });
 }
 
-/* ── Firebase AI Logic (Gemini) ──
-   Se carga de forma lazy para no bloquear el arranque si el usuario
-   no tiene AI Logic habilitado. */
-let _ai = null;
+/* ── Google Gemini API Direct Client (sin depender de Firebase AI Logic / App Check) ──
+   Llama directamente a generativelanguage.googleapis.com usando VITE_GEMINI_API_KEY,
+   manteniendo compatibilidad total con model.generateContent() y model.generateContentStream(). */
+const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+
+function getGeminiApiKey() {
+  return (
+    import.meta.env.VITE_GEMINI_API_KEY ||
+    (typeof window !== "undefined" && window.localStorage?.getItem("AGEBATP_GEMINI_API_KEY")) ||
+    import.meta.env.VITE_FIREBASE_API_KEY
+  );
+}
+
+function buildGeminiPayload(input, defaultGenerationConfig = {}) {
+  let rawContents = input;
+  let extraConfig = {};
+
+  if (input && typeof input === "object" && !Array.isArray(input) && Array.isArray(input.contents)) {
+    rawContents = input.contents;
+    extraConfig = input.generationConfig || {};
+  }
+
+  let contents;
+  if (typeof rawContents === "string") {
+    contents = [{ role: "user", parts: [{ text: rawContents }] }];
+  } else if (Array.isArray(rawContents)) {
+    const isContentObjects = rawContents.every(
+      (item) => item && typeof item === "object" && Array.isArray(item.parts)
+    );
+    if (isContentObjects) {
+      contents = rawContents;
+    } else {
+      const parts = rawContents.map((item) =>
+        typeof item === "string" ? { text: item } : item
+      );
+      contents = [{ role: "user", parts }];
+    }
+  } else {
+    contents = [{ role: "user", parts: [{ text: String(rawContents ?? "") }] }];
+  }
+
+  const mergedConfig = { ...defaultGenerationConfig, ...extraConfig };
+  const payload = { contents };
+  if (Object.keys(mergedConfig).length > 0) {
+    payload.generationConfig = mergedConfig;
+  }
+  return payload;
+}
+
+function extractTextFromCandidate(data) {
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  return parts.map((p) => p.text || "").join("");
+}
+
+async function fetchGeminiWithFallback(modelName, endpointSuffix, payload, apiKey) {
+  const modelsToTry =
+    modelName === "gemini-2.5-pro"
+      ? ["gemini-2.5-pro", "gemini-2.5-flash"]
+      : [modelName];
+
+  let lastError = null;
+  for (const currentModel of modelsToTry) {
+    const url = `${GEMINI_API_BASE}/${currentModel}:${endpointSuffix}?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.ok) {
+      return res;
+    }
+
+    const errText = await res.text();
+    let errMsg = `Error ${res.status} en Gemini (${currentModel})`;
+    try {
+      const errJson = JSON.parse(errText);
+      if (errJson?.error?.message) {
+        errMsg = errJson.error.message;
+      }
+    } catch {
+      if (errText) errMsg = errText.slice(0, 300);
+    }
+    lastError = new Error(errMsg);
+
+    // Si es un error de cuota/sobrecarga en 2.5-pro (429/503), reintenta automáticamente con 2.5-flash
+    if (res.status !== 429 && res.status !== 503 && res.status !== 500) {
+      break;
+    }
+    console.warn(`[WARN] ${currentModel} devolvió ${res.status}, cambiando automáticamente a respaldo...`);
+  }
+
+  throw lastError || new Error("No se pudo conectar con Google Gemini API.");
+}
+
+function createDirectGeminiModel(modelName, defaultGenerationConfig = {}) {
+  return {
+    async generateContent(input) {
+      const apiKey = getGeminiApiKey();
+      const payload = buildGeminiPayload(input, defaultGenerationConfig);
+      const res = await fetchGeminiWithFallback(modelName, "generateContent", payload, apiKey);
+      const data = await res.json();
+      const fullText = extractTextFromCandidate(data);
+      return {
+        response: {
+          text: () => fullText,
+          candidates: data.candidates,
+        },
+      };
+    },
+
+    async generateContentStream(input) {
+      const apiKey = getGeminiApiKey();
+      const payload = buildGeminiPayload(input, defaultGenerationConfig);
+      const res = await fetchGeminiWithFallback(modelName, "generateContent", payload, apiKey);
+      const data = await res.json();
+      const fullText = extractTextFromCandidate(data);
+
+      // Emitir en fragmentos para actualizar fluidamente la barra de progreso de la UI
+      async function* chunkGenerator() {
+        const chunkSize = 180;
+        for (let i = 0; i < fullText.length; i += chunkSize) {
+          const slice = fullText.slice(i, i + chunkSize);
+          yield { text: () => slice };
+        }
+      }
+
+      return {
+        stream: chunkGenerator(),
+        response: Promise.resolve({
+          text: () => fullText,
+          candidates: data.candidates,
+        }),
+      };
+    },
+  };
+}
+
 let _chatModel = null;
 
 export async function getAIInstance() {
-  if (!_ai) {
-    const { getAI, GoogleAIBackend } = await import("firebase/ai");
-    _ai = getAI(app, { backend: new GoogleAIBackend() });
-  }
-  return _ai;
+  return { backend: "google-gemini-direct" };
 }
 
 export async function getChatModel() {
   if (!_chatModel) {
-    const ai = await getAIInstance();
-    const { getGenerativeModel } = await import("firebase/ai");
-    _chatModel = getGenerativeModel(ai, { model: "gemini-2.5-flash" });
+    _chatModel = createDirectGeminiModel("gemini-2.5-flash");
   }
   return _chatModel;
 }
 
 export async function getVisionModel(modelName = "gemini-2.5-pro") {
-  const ai = await getAIInstance();
-  const { getGenerativeModel } = await import("firebase/ai");
-  // gemini-2.5-pro is the default for high quality OCR; can swap to gemini-2.5-flash
-  return getGenerativeModel(ai, {
-    model: modelName,
-    generationConfig: { responseMimeType: "application/json" }
+  return createDirectGeminiModel(modelName, {
+    responseMimeType: "application/json",
   });
 }
 

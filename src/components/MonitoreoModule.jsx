@@ -6,11 +6,12 @@ import {
 import html2canvas from "html2canvas";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
-import { subscribeMonitoreoSemanal, setMonitoreoSemanal, subscribeMonitoreoAcumulado, setMonitoreoAcumulado, subscribeEsinadSemanas, addEsinadSemana, uploadEsinadExcelData, deleteEsinadSemanaAndSync, mergeEsinadSemana } from "../firebase/db";
-import { PERSONAL_ESINAD, SKIP_NAMES, matchPerson, classifyDoc, CAT_LABEL, CAT_KEY, isoWeekId, parseFlexibleDate, toYMD, semanaDeFila, movimientoHash } from "../utils/esinadHelpers";
+import { subscribeMonitoreoSemanal, setMonitoreoSemanal, subscribeMonitoreoAcumulado, setMonitoreoAcumulado, subscribeEsinadSemanas, addEsinadSemana, uploadEsinadExcelData, deleteEsinadSemanaAndSync, mergeEsinadSemana, recalcAndSaveMonitoreoAcumulado } from "../firebase/db";
+import { PERSONAL_ESINAD, SKIP_NAMES, matchPerson, classifyDoc, CAT_LABEL, CAT_KEY, isoWeekId, parseFlexibleDate, toYMD, semanaDeFila, movimientoHash, parseEsinadExcelRows } from "../utils/esinadHelpers";
 import { useAuth } from "../context/AuthContext";
 import MonitoreoDocente from "./MonitoreoDocente";
 import MonitoreoDirector from "./MonitoreoDirector";
+import MonitoreoInstitucionalEBA from "./MonitoreoInstitucionalEBA";
 import InformesOficios from "./InformesOficios";
 
 
@@ -178,7 +179,7 @@ export default function MonitoreoModule() {
     const [view, setView] = useState("semanal");
     const [showForm, setShowForm] = useState(false);
     const [showEditAcumulado, setShowEditAcumulado] = useState(false);
-    const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
+    const [selectedWeek, setSelectedWeek] = useState("2026-W02");
     const [formWeek, setFormWeek] = useState(getCurrentWeek());
     const [weeklyData, setWeeklyData] = useState([]);
     const [acumuladoData, setAcumuladoData] = useState({});
@@ -191,7 +192,7 @@ export default function MonitoreoModule() {
 
     /* ── E-SINAD state ── */
     const [esinadWeeks, setEsinadWeeks] = useState([]);
-    const [esinadSelectedWeek, setEsinadSelectedWeek] = useState(() => { const now = new Date(); const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())); d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7)); const ys = new Date(Date.UTC(d.getUTCFullYear(), 0, 1)); const wn = Math.ceil(((d - ys) / 86400000 + 1) / 7); return `${d.getUTCFullYear()}-W${String(wn).padStart(2, "0")}`; });
+    const [esinadSelectedWeek, setEsinadSelectedWeek] = useState("2026-W02");
     const [esinadViewMode, setEsinadViewMode] = useState("semana");
     const [esinadExpandedPerson, setEsinadExpandedPerson] = useState(null);
     const [esinadDragOver, setEsinadDragOver] = useState(false);
@@ -357,6 +358,23 @@ export default function MonitoreoModule() {
     const weekData = useMemo(() => weeklyData.filter(d => d.semana === selectedWeek), [weeklyData, selectedWeek]);
     const allWeeks = useMemo(() => [...new Set(weeklyData.map(d => d.semana))].sort(), [weeklyData]);
 
+    /* ── Mantener seleccionada una semana válida (por defecto Semana 2) ── */
+    useEffect(() => {
+        if (allWeeks.length > 0) {
+            setSelectedWeek(prev => (allWeeks.includes(prev) ? prev : (allWeeks.includes("2026-W02") ? "2026-W02" : allWeeks[0])));
+        }
+    }, [allWeeks]);
+
+    useEffect(() => {
+        if (esinadWeeks.length > 0) {
+            setEsinadSelectedWeek(prev => {
+                if (esinadWeeks.some(w => w.semana === prev)) return prev;
+                const w2 = esinadWeeks.find(w => w.semana === "2026-W02");
+                return w2 ? w2.semana : esinadWeeks[0].semana;
+            });
+        }
+    }, [esinadWeeks]);
+
     /* ── KPIs ── */
     const kpis = useMemo(() => {
         const totalProcSemana = weekData.reduce((s, d) => s + d.procesados, 0);
@@ -478,17 +496,20 @@ export default function MonitoreoModule() {
 
             {/* SUB-TABS SELECTOR FOR STAFF */}
             {esStaffPleno && (
-                <div style={{ display: "flex", borderBottom: `2px solid ${C.g200}`, marginBottom: 24, gap: 16 }}>
-                    <button onClick={() => setSubTab('docente')} style={{ padding: "10px 16px", fontSize: 13, fontWeight: subTab === 'docente' ? 700 : 500, border: "none", background: "transparent", color: subTab === 'docente' ? C.navy5 : C.g500, borderBottom: subTab === 'docente' ? `3px solid ${C.navy5}` : "3px solid transparent", cursor: "pointer", fontFamily: "'DM Sans'", transition: "all 0.15s" }}>
+                <div style={{ display: "flex", borderBottom: `2px solid ${C.g200}`, marginBottom: 24, gap: 16, overflowX: "auto" }}>
+                    <button onClick={() => setSubTab('docente')} style={{ padding: "10px 16px", fontSize: 13, fontWeight: subTab === 'docente' ? 700 : 500, border: "none", background: "transparent", color: subTab === 'docente' ? C.navy5 : C.g500, borderBottom: subTab === 'docente' ? `3px solid ${C.navy5}` : "3px solid transparent", cursor: "pointer", fontFamily: "'DM Sans'", transition: "all 0.15s", whiteSpace: "nowrap" }}>
                         Monitoreo Docente
                     </button>
-                    <button onClick={() => setSubTab('semanal')} style={{ padding: "10px 16px", fontSize: 13, fontWeight: subTab === 'semanal' ? 700 : 500, border: "none", background: "transparent", color: subTab === 'semanal' ? C.navy5 : C.g500, borderBottom: subTab === 'semanal' ? `3px solid ${C.navy5}` : "3px solid transparent", cursor: "pointer", fontFamily: "'DM Sans'", transition: "all 0.15s" }}>
-                        Monitoreo Personal (AGEBATP)
-                    </button>
-                    <button onClick={() => setSubTab('director')} style={{ padding: "10px 16px", fontSize: 13, fontWeight: subTab === 'director' ? 700 : 500, border: "none", background: "transparent", color: subTab === 'director' ? C.gold2 : C.g500, borderBottom: subTab === 'director' ? `3px solid ${C.gold2}` : "3px solid transparent", cursor: "pointer", fontFamily: "'DM Sans'", transition: "all 0.15s" }}>
+                    <button onClick={() => setSubTab('director')} style={{ padding: "10px 16px", fontSize: 13, fontWeight: subTab === 'director' ? 700 : 500, border: "none", background: "transparent", color: subTab === 'director' ? C.gold2 : C.g500, borderBottom: subTab === 'director' ? `3px solid ${C.gold2}` : "3px solid transparent", cursor: "pointer", fontFamily: "'DM Sans'", transition: "all 0.15s", whiteSpace: "nowrap" }}>
                         Monitoreo Director
                     </button>
-                    <button onClick={() => setSubTab('informes')} style={{ padding: "10px 16px", fontSize: 13, fontWeight: subTab === 'informes' ? 700 : 500, border: "none", background: "transparent", color: subTab === 'informes' ? C.green : C.g500, borderBottom: subTab === 'informes' ? `3px solid ${C.green}` : "3px solid transparent", cursor: "pointer", fontFamily: "'DM Sans'", transition: "all 0.15s" }}>
+                    <button onClick={() => setSubTab('institucional')} style={{ padding: "10px 16px", fontSize: 13, fontWeight: subTab === 'institucional' ? 700 : 500, border: "none", background: "transparent", color: subTab === 'institucional' ? C.navy4 : C.g500, borderBottom: subTab === 'institucional' ? `3px solid ${C.navy4}` : "3px solid transparent", cursor: "pointer", fontFamily: "'DM Sans'", transition: "all 0.15s", whiteSpace: "nowrap" }}>
+                        Monitoreo Institucional (CEBA)
+                    </button>
+                    <button onClick={() => setSubTab('semanal')} style={{ padding: "10px 16px", fontSize: 13, fontWeight: subTab === 'semanal' ? 700 : 500, border: "none", background: "transparent", color: subTab === 'semanal' ? C.navy5 : C.g500, borderBottom: subTab === 'semanal' ? `3px solid ${C.navy5}` : "3px solid transparent", cursor: "pointer", fontFamily: "'DM Sans'", transition: "all 0.15s", whiteSpace: "nowrap" }}>
+                        Monitoreo Personal (AGEBATP)
+                    </button>
+                    <button onClick={() => setSubTab('informes')} style={{ padding: "10px 16px", fontSize: 13, fontWeight: subTab === 'informes' ? 700 : 500, border: "none", background: "transparent", color: subTab === 'informes' ? C.green : C.g500, borderBottom: subTab === 'informes' ? `3px solid ${C.green}` : "3px solid transparent", cursor: "pointer", fontFamily: "'DM Sans'", transition: "all 0.15s", whiteSpace: "nowrap" }}>
                         Informes y Oficios
                     </button>
                 </div>
@@ -500,6 +521,10 @@ export default function MonitoreoModule() {
 
             {subTab === 'director' && (
                 <MonitoreoDirector />
+            )}
+
+            {subTab === 'institucional' && (
+                <MonitoreoInstitucionalEBA />
             )}
 
             {subTab === 'informes' && (
@@ -795,91 +820,26 @@ export default function MonitoreoModule() {
                                 const wb = XLSX.read(data, { type: "array" });
                                 const ws = wb.Sheets[wb.SheetNames[0]];
                                 const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
-                                let headerIdx = -1;
-                                for (let i = 0; i < Math.min(rows.length, 15); i++) {
-                                    const row = rows[i];
-                                    if (row && row.some(c => String(c).toUpperCase().includes("ESPECIALISTA")) && row.some(c => String(c).toUpperCase().includes("EXPEDIENTE"))) { headerIdx = i; break; }
+
+                                const parsed = parseEsinadExcelRows(rows, esinadSelectedWeek);
+                                if (parsed.error) {
+                                    setEsinadError(parsed.error);
+                                    setEsinadProcessing(false);
+                                    return;
                                 }
-                                if (headerIdx === -1) { setEsinadError('No se encontro la fila de encabezados (debe contener "Especialista" y "Expediente").'); setEsinadProcessing(false); return; }
-                                const dataRows = rows.slice(headerIdx + 1).filter(r => r && r.length > 2 && String(r[1] || "").trim());
 
-                                /* ── Construir movimientos y documentos por fila ── */
-                                const globalSeenDocs = new Set();
-                                const allMovimientos = [];   // {personId, hash, semana}
-                                const allDocumentos  = [];   // {..., semana}
+                                const { porSemana, dataRowsCount, allDocumentos, allMovimientos } = parsed;
+                                const weekKeys = Object.keys(porSemana).sort();
+                                const totalWeeks = weekKeys.length;
+                                if (totalWeeks === 0) {
+                                    setEsinadError("No se encontraron registros asignados al personal AGEBATP en este archivo.");
+                                    setEsinadProcessing(false);
+                                    return;
+                                }
 
-                                dataRows.forEach(r => {
-                                    const especialista = String(r[1] || "").trim();
-                                    const person = matchPerson(especialista);
-                                    if (!person) return;
+                                showToast(`Procesando ${dataRowsCount} filas en ${totalWeeks} semana(s) y sincronizando...`);
 
-                                    const expediente = String(r[2] || "").trim();
-                                    const fechaIngreso = formatExcelDate(r[5]);
-                                    const asuntoExpediente = String(r[6] || "").trim();
-                                    const remiteOficina = String(r[9] || "").trim();
-                                    const asuntoResp = String(r[13] || "").trim();
-                                    const tipoDoc = String(r[14] || "").trim();
-                                    const fechaDeriv = formatExcelDate(r[20]);
-                                    const destino = String(r[21] || "").trim();
-
-                                    // Construir objeto de fila para helpers
-                                    const rowObj = { expediente, tipoDocumento: tipoDoc, fechaDerivacion: fechaDeriv, fechaIngreso, destino, remiteOficina };
-
-                                    // Semana ISO por fecha de derivación (fallback: ingreso, fallback: semana seleccionada)
-                                    let semana = semanaDeFila(rowObj);
-                                    if (!semana) semana = esinadSelectedWeek;
-
-                                    // Movimiento (una fila = un movimiento)
-                                    allMovimientos.push({
-                                        personId: person.id,
-                                        hash: movimientoHash(rowObj),
-                                        semana,
-                                    });
-
-                                    // Documento único clasificado
-                                    if (tipoDoc && !globalSeenDocs.has(tipoDoc)) {
-                                        const cat = classifyDoc(tipoDoc);
-                                        if (cat) {
-                                            globalSeenDocs.add(tipoDoc);
-                                            allDocumentos.push({
-                                                tipoDocumento: tipoDoc,
-                                                categoria: catLabel(cat),
-                                                especialista: person.nombre,
-                                                personId: person.id,
-                                                shortName: person.shortName,
-                                                rol: person.rol,
-                                                tipo: person.tipo,
-                                                expediente,
-                                                asuntoExpediente,
-                                                asuntoRespuesta: asuntoResp,
-                                                remiteOficina,
-                                                fechaIngreso,
-                                                fechaDerivacion: fechaDeriv,
-                                                destino,
-                                                linkDrive: null,
-                                                linkOnedrive: null,
-                                                carpetaUrl: null,
-                                                semana,
-                                            });
-                                        }
-                                    }
-                                });
-
-                                /* ── Agrupar por semana ── */
-                                const porSemana = {};
-                                allMovimientos.forEach(m => {
-                                    if (!porSemana[m.semana]) porSemana[m.semana] = { mov: [], docs: [] };
-                                    porSemana[m.semana].mov.push(m);
-                                });
-                                allDocumentos.forEach(d => {
-                                    if (!porSemana[d.semana]) porSemana[d.semana] = { mov: [], docs: [] };
-                                    porSemana[d.semana].docs.push(d);
-                                });
-
-                                const totalWeeks = Object.keys(porSemana).length;
-                                showToast(`Procesando ${dataRows.length} filas en ${totalWeeks} semanas (merge)...`);
-
-                                /* ── Merge transaccional por semana (idempotente, sin borrar) ── */
+                                /* ── Merge transaccional por semana (idempotente, sin borrar) + sincronización ── */
                                 try {
                                     for (const [week, g] of Object.entries(porSemana)) {
                                         await mergeEsinadSemana(week, g.docs, g.mov, {
@@ -887,8 +847,12 @@ export default function MonitoreoModule() {
                                             origen: "manual",
                                         });
                                     }
+                                    await recalcAndSaveMonitoreoAcumulado();
+                                    const lastLoadedWeek = weekKeys[weekKeys.length - 1];
+                                    setEsinadSelectedWeek(lastLoadedWeek);
+                                    setSelectedWeek(lastLoadedWeek);
                                     setEsinadError("");
-                                    showToast(`Excel E-SINAD fusionado en ${totalWeeks} semana(s) — ${allDocumentos.length} docs / ${allMovimientos.length} movimientos`);
+                                    showToast(`Excel E-SINAD fusionado y sincronizado en ${totalWeeks} semana(s) — ${allDocumentos.length} docs / ${allMovimientos.length} movimientos`);
                                 } catch (err) {
                                     setEsinadError(`Error al guardar en Firestore: ${err.message}`);
                                 }
@@ -940,6 +904,7 @@ export default function MonitoreoModule() {
                                 });
 
                                 await deleteEsinadSemanaAndSync(sem, acc);
+                                await recalcAndSaveMonitoreoAcumulado();
                                 showToast("Semana eliminada y sincronizada correctamente");
                             } catch (err) {
                                 showToast("Error al eliminar: " + err.message, "error");
@@ -1064,7 +1029,7 @@ export default function MonitoreoModule() {
                                     onClick={() => esinadFileRef.current?.click()}
                                     style={{ border: `2px dashed ${esinadDragOver ? C.navy4 : C.g300}`, borderRadius: 8, padding: "36px 20px", textAlign: "center", cursor: "pointer", background: esinadDragOver ? `${C.navy4}08` : C.g50, transition: "all 0.2s" }}
                                 >
-                                    <input ref={esinadFileRef} type="file" accept=".xlsx,.xls" onChange={e => handleFile(e.target.files[0])} style={{ display: "none" }} />
+                                    <input ref={esinadFileRef} type="file" accept=".xlsx,.xls" onChange={e => { handleFile(e.target.files[0]); e.target.value = ""; }} style={{ display: "none" }} />
                                     {esinadProcessing ? (
                                         <div style={{ color: C.navy4, fontFamily: "'DM Sans'", fontSize: 13, fontWeight: 600 }}>Procesando archivo...</div>
                                     ) : (
